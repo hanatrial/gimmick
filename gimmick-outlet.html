@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gimmick Outlet</title>
+<style>
+:root{--bg:#ece9e0;--card:#fafaf6;--line:#d9d6cc;--ink:#1b1b1b;--mute:#555;--acc:#2f7d5b;--warn:#c0392b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:system-ui,-apple-system,"Plus Jakarta Sans",sans-serif;color:var(--ink)}
+.wrap{max-width:480px;margin:auto;padding:16px}
+h1{font-size:20px;margin:4px 0}.sub{color:var(--mute);font-size:13px;margin-bottom:14px}
+.lbl{font-size:12px;letter-spacing:.12em;color:#777;font-weight:700;margin:18px 4px 8px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+input{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;margin:4px 0 8px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+button{border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;background:var(--acc);color:#fff;cursor:pointer}
+button.ghost{background:#e4e1d7;color:var(--ink)}
+.badge{font-size:11px;padding:3px 8px;border-radius:99px;font-weight:700}
+.ok{background:#dff0e6;color:var(--acc)}.due{background:#f8dede;color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+td.n{text-align:right}.head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+small{color:var(--mute)}.hide{display:none}
+</style></head><body><div class="wrap">
+<a href="javascript:history.back()" style="color:var(--mute);text-decoration:none;font-size:13px">‹ Job List</a>
+<h1>🎁 Gimmick Outlet</h1><div class="sub">Recap gimmick ke outlet. Update stok tiap minggu.</div>
+
+<div id="loginSec" class="card hide">
+ <b>Login</b>
+ <input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Password">
+ <button id="btnLogin">Masuk</button> <small id="loginErr" style="color:var(--warn)"></small>
+</div>
+
+<div id="app" class="hide">
+<div class="card"><div class="head"><span id="who"></span><button class="ghost" id="btnOut">Keluar</button></div></div>
+
+<div id="adminSec" class="hide">
+<div class="lbl">KIRIM GIMMICK (PIC / ADMIN)</div>
+<div class="card">
+ <input id="outlet" list="outlets" placeholder="Nama outlet"><datalist id="outlets"></datalist>
+ <div class="row"><button type="button" class="cat" data-c="Produk">Produk</button><button type="button" class="cat ghost" data-c="Non-Produk">Non-Produk</button></div>
+ <input id="item" list="items" placeholder="Pilih / ketik nama gimmick"><datalist id="items"></datalist>
+ <div class="row"><input id="qty" type="number" min="1" placeholder="Qty"><input id="date" type="date"></div>
+ <button id="btnGive">+ Simpan Pengiriman</button>
+</div>
+</div>
+
+<div class="lbl">UPDATE STOK MINGGUAN (SPG / MDS)</div>
+<div id="outletList"></div>
+
+<div class="lbl">REKAP</div>
+<div class="card"><div class="head"><b>Total per gimmick</b><button class="ghost" id="btnCsv">Export CSV</button></div>
+<table id="recap"></table></div>
+</div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, addDoc, onSnapshot, doc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// === GANTI dengan config Firebase project Anda (Project settings > General > Your apps) ===
+const firebaseConfig = {
+  apiKey: "ISI_API_KEY",
+  authDomain: "ISI_PROJECT.firebaseapp.com",
+  projectId: "ISI_PROJECT",
+  appId: "ISI_APP_ID"
+};
+const fb = initializeApp(firebaseConfig), auth = getAuth(fb), db = getFirestore(fb);
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => new Date().toISOString().slice(0,10);
+const days = d => Math.floor((new Date(today()) - new Date(d)) / 864e5);
+// Master gimmick — tambah/ubah daftar di sini
+const MASTER = {
+  'Produk': [
+    'TS COOKIES KLEPON 1/12/20g', 'TS SOY LATTE 1/12/15g', 'NS JERUK PERAS GUSSET (5SACHET) 1/72/5X14G',
+    'TS ROYAL MATCHA SPREAD 1/12/300G', 'TS SALTY SOY SAUCE 1/24/200ml', 'L-MEN PROTEIN 2GO RTD CAPPUCCINO 1/24/190ML',
+    'L-MEN RTD HIGH PRO 2GO CHOC 1/24/200ml', 'TS HOKKAIDO CHEESE COOKIES 1/12/20g'
+  ],
+  'Non-Produk': ['TS Bowl tanpa Branding', 'Mug Hilo Gym', 'MUG TS Sudia', 'Mug Hilo School']
+};
+let cat = 'Produk';
+document.querySelectorAll('.cat').forEach(b => b.onclick = () => {
+  cat = b.dataset.c; $('item').value = '';
+  document.querySelectorAll('.cat').forEach(x => x.classList.toggle('ghost', x !== b)); render();
+});
+const catOf = i => (gives.find(g => g.item === i) || {}).category || (MASTER['Non-Produk'].includes(i) ? 'Non-Produk' : 'Produk');
+let user = null, gives = [], checks = [], unsub = [];
+$('date').value = today();
+
+onAuthStateChanged(auth, async u => {
+  unsub.forEach(f => f()); unsub = [];
+  if (!u) { $('loginSec').classList.remove('hide'); $('app').classList.add('hide'); return; }
+  // Peran diambil dari Firestore: users/{uid} { name, role: "admin" | "spg" }
+  const snap = await getDoc(doc(db, 'users', u.uid));
+  const p = snap.exists() ? snap.data() : {};
+  if (!['admin','spg'].includes(p.role)) { alert('Akun belum punya peran (admin/spg). Hubungi PIC.'); return signOut(auth); }
+  user = { uid: u.uid, name: p.name || u.email, role: p.role };
+  $('loginSec').classList.add('hide'); $('app').classList.remove('hide');
+  $('who').innerHTML = `<b>${esc(user.name)}</b> <small>· ${user.role==='admin'?'PIC/Admin':'SPG/MDS'}</small>`;
+  $('adminSec').classList.toggle('hide', user.role !== 'admin');
+  unsub.push(onSnapshot(collection(db,'gimmick_gives'), s => { gives = s.docs.map(d => d.data()); render(); }));
+  unsub.push(onSnapshot(collection(db,'gimmick_checks'), s => { checks = s.docs.map(d => d.data()); render(); }));
+});
+
+$('btnLogin').onclick = async () => {
+  $('loginErr').textContent = '';
+  try { await signInWithEmailAndPassword(auth, $('email').value.trim(), $('pass').value); }
+  catch { $('loginErr').textContent = 'Email / password salah'; }
+};
+$('btnOut').onclick = () => signOut(auth);
+
+$('btnGive').onclick = async () => {
+  const o = $('outlet').value.trim(), i = $('item').value.trim(), q = +$('qty').value, d = $('date').value || today();
+  if (!o || !i || !q) return alert('Lengkapi outlet, gimmick, dan qty');
+  await addDoc(collection(db,'gimmick_gives'), { outlet:o, item:i, category:cat, qty:q, date:d, by:user.name, uid:user.uid, at:serverTimestamp() });
+  $('qty').value = ''; $('item').value = '';
+};
+
+const given = (o,i) => gives.filter(g => g.outlet===o && g.item===i).reduce((s,g) => s+g.qty, 0);
+const lastCheck = (o,i) => checks.filter(c => c.outlet===o && c.item===i).sort((a,b) => a.date<b.date?1:-1)[0];
+
+window.updStock = async (n) => {
+  const { o, i } = pairList[n], v = $('s'+n).value;
+  if (v === '') return alert('Isi sisa stok');
+  if (+v > given(o,i)) return alert('Sisa tidak boleh lebih dari jumlah dikirim');
+  await addDoc(collection(db,'gimmick_checks'), { outlet:o, item:i, stock:+v, date:today(), by:user.name, uid:user.uid, at:serverTimestamp() });
+};
+
+let pairList = [];
+function render() {
+  const m = {}; gives.forEach(g => (m[g.outlet] = m[g.outlet] || new Set).add(g.item));
+  $('outlets').innerHTML = Object.keys(m).map(o => `<option value="${esc(o)}">`).join('');
+  $('items').innerHTML = [...new Set([...MASTER[cat], ...gives.filter(g => (g.category||'Produk') === cat).map(g => g.item)])].map(i => `<option value="${esc(i)}">`).join('');
+  const isSpg = user.role === 'spg'; pairList = []; let html = '';
+  for (const o of Object.keys(m).sort()) {
+    let rows = '', due = false;
+    for (const i of m[o]) {
+      const lc = lastCheck(o,i), late = !lc || days(lc.date) >= 7, n = pairList.push({o,i}) - 1; due ||= late;
+      rows += `<tr><td>${esc(i)} <span class="badge ${catOf(i)==='Produk'?'ok':'due'}" style="font-size:10px">${catOf(i)}</span><br><small>Kirim ${given(o,i)} · ${lc?`sisa ${lc.stock} (${lc.date} · ${esc(lc.by)})`:'belum dicek'}</small></td>
+      <td style="width:150px">${isSpg?`<div class="row"><input id="s${n}" type="number" min="0" placeholder="Sisa" style="margin:0"><button onclick="updStock(${n})">✓</button></div>`:''}</td></tr>`;
+    }
+    html += `<div class="card"><div class="head"><b>${esc(o)}</b><span class="badge ${due?'due':'ok'}">${due?'Wajib update':'Update ✓'}</span></div><table>${rows}</table></div>`;
+  }
+  $('outletList').innerHTML = html || '<div class="card"><small>Belum ada gimmick yang dikirim.</small></div>';
+  const t = {}; pairList.forEach(({o,i}) => { t[i] ||= {g:0,s:0}; const g = given(o,i), lc = lastCheck(o,i); t[i].g += g; t[i].s += lc ? lc.stock : g; });
+  $('recap').innerHTML = '<tr><th>Gimmick</th><th class="n">Dikirim</th><th class="n">Sisa</th><th class="n">Terpakai</th></tr>' +
+    ['Produk','Non-Produk'].map(c => {
+      const r = Object.entries(t).filter(([i]) => catOf(i) === c);
+      return r.length ? `<tr><td colspan="4" style="font-weight:700;padding-top:12px">${c}</td></tr>` +
+        r.map(([i,v]) => `<tr><td>${esc(i)}</td><td class="n">${v.g}</td><td class="n">${v.s}</td><td class="n">${v.g-v.s}</td></tr>`).join('') : '';
+    }).join('');
+}
+
+$('btnCsv').onclick = () => {
+  const q = s => `"${String(s??'').replace(/"/g,'""')}"`, L = ['Tipe,Kategori,Outlet,Gimmick,Qty/Sisa,Tanggal,Oleh'];
+  gives.forEach(g => L.push(['Kirim',catOf(g.item),q(g.outlet),q(g.item),g.qty,g.date,q(g.by)].join(',')));
+  checks.forEach(c => L.push(['Cek Stok',catOf(c.item),q(c.outlet),q(c.item),c.stock,c.date,q(c.by)].join(',')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([L.join('\n')],{type:'text/csv'})); a.download = 'gimmick-outlet.csv'; a.click();
+};
+</script></body></html>
