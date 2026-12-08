@@ -26,9 +26,14 @@ const SPG_STORES_BY_AREA = {
   'Manado': ['Indogrosir Manado'],
   'Bone': ['Surya Indah Amir']
 };
-const SPG_NAMES_BY_AREA = {
-  'Makassar': ['Amel','Ike Putri Magfirah','Kamalia','Lilis Suriani','Muliani','Nadia','Natasya','Resky Audina','Rhiby Aliyah Pratiwi','Salsa Syabilla Zahra','Sujar Event','Yuninda Natasya Amey'],
-  'Kendari': ['Andi Sriwahyuni','Nabila Febriani','Nur Alvina Azizah Buburanda','Yuliana']
+const SPG_NAMES_BY_AREA = { // master_nama_spg.xlsx — hanya SPG AKTIF
+  'Makassar': ['Adelia','Amel','Kamalia','Lilis Suriani','Muliani','Nadia','ST Rahmawati','Resky Audina','Rhiby Aliyah Pratiwi','Salsa Syabilla Zahra','Tiara - Indogrosir','Tiara Kusuma Purnamasari','Yuninda Natasya Amey'],
+  'Kendari': ['Andi Sriwahyuni','Chairrunnisa','Nabila Febriani','Rosa - Indogrosir','Yuliana'],
+  'Bone': ['Ernawati','Nur Azizah Oktaviani Harding'],
+  'Palu': ['Ega Safitri','Elce Mosiewa','Fadila Larasaty A.S','Kristin Natalia Gulla'],
+  'Poso': ['Elce Mosiewa'],
+  'Manado': ['Christia Pauner','Christya Rawung','Fadillah Djoharam','Mayske Takasihaeng','Musdalifa Isima','Olivia Moniung','Paramita Spaer','Sarwendah - Indogrosir','Shealy Cohenia','Yessy Yolanda Kaligis','Yuniati Abdjul'],
+  'Gorontalo': ['Sri Dewi Tomomi','Sri Rahayu Dongio']
 };
 async function compressAndUpload(dataUrl){
   const img=new Image();
@@ -47,7 +52,7 @@ function _gmkMerge(target, data){
     list.forEach(n => { if(n && !target[a].some(x => x.toLowerCase().trim()===String(n).toLowerCase().trim())) target[a].push(n); });
   });
 }
-['spg_names','spg_stores'].forEach(docId =>
+['spg_stores'].forEach(docId =>
   db.collection('app_data').doc(docId).get()
     .then(d => { if(d.exists) _gmkMerge(docId==='spg_names' ? SPG_NAMES_BY_AREA : SPG_STORES_BY_AREA, d.data()); })
     .catch(e => console.warn('load '+docId+' failed', e)));
