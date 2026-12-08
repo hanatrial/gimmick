@@ -109,9 +109,8 @@ function gmkStoreDue(store){
 }
 function gmkFillStores(){
   const withGmk = [...new Set(GM.logs.filter(l => l.jenis==='kirim').map(l => l.store))];
-  const list = GM.mode==='kirim'
-    ? [...new Set([...withGmk, ...((typeof SPG_STORES_BY_AREA!=='undefined' && SPG_STORES_BY_AREA[GM.area])||[])])].sort()
-    : withGmk.sort();
+  // daftar toko dari file Klasifikasi (kolom B) + toko yang sudah pernah dikirimi gimmick
+  const list = [...new Set([...withGmk, ...(GMK_STORES_BY_AREA[GM.area]||[])])].sort((a,b)=>a.localeCompare(b));
   const sel = gmkEl('gmk-store-sel'), prev = sel.value;
   sel.innerHTML = '<option value="">— Pilih Toko —</option>' + list.map(s =>
     `<option value="${gmkEsc(s)}">${gmkEsc(s)}${GM.mode==='stok' && gmkStoreDue(s) ? '  ⚠️ wajib update' : ''}</option>`).join('');
